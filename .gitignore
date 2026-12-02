@@ -1,0 +1,7 @@
+# Generated models contain your real Wi-Fi password. Never commit them.
+*.3mf
+*.stl
+*.gcode
+preview*.png
+.venv/
+__pycache__/

@@ -24,8 +24,8 @@ import zipfile
 from dataclasses import dataclass, field
 
 import segno
-from build123d import (Face, Align,BuildPart, BuildSketch, Compound, Cylinder, FontStyle,
-                       Locations, Mode, RectangleRounded, Text, extrude)
+from build123d import (Face, Align, BuildPart, BuildSketch, Compound, Cylinder, FontStyle,
+                       Locations, Mode, Pos, RectangleRounded, Text, extrude)
 
 # --------------------------------------------------------------------------
 # QR payload
@@ -111,6 +111,7 @@ class Params:
     qr_size: float = 56.0        # side of the QR symbol itself, quiet zone not included
     base_h: float = 2.0          # white plate
     relief_h: float = 0.8        # black raised features (4 layers at 0.2)
+    text_inset: float = 0.6      # how deep the text is sunk into the base (0 = plain raised text)
     corner_r: float = 6.0
     hole_d: float = 6.0
     ecc: str = 'M'               # QR error correction: L, M, Q, H
@@ -176,11 +177,26 @@ def build(p: Params):
             Cylinder(p.hole_d / 2, p.base_h * 3, mode=Mode.SUBTRACT)
     base_shape = bp.part
 
+    # Text is inlaid: pockets cut into the white base, black fills them and
+    # stands relief_h above the surface. White walls around every letter keep
+    # thin strokes bonded and stop the nozzle dragging black strings over bare white.
+    inset = min(p.text_inset, p.base_h - 0.4)
+    z0, z1 = p.base_h, p.base_h + p.relief_h
+    text_parts = []                      # (shape, centre_y)
+    t, _ = _text(p.title, p.title_size, p.font, inner_w)
+    text_parts.append((t, title_cy + shift))
+    for txt, size, font, bold, cy in items:
+        t, _ = _text(txt, size, font, inner_w, True)   # bold everywhere: thin strokes don't survive a 0.4 mm nozzle
+        text_parts.append((t, cy + shift))
+    if inset > 0:
+        for t, cy in text_parts:
+            pocket = Pos(0, cy, z0 - inset) * _extrude_text(t, inset + 0.01)
+            base_shape = base_shape - pocket
+
     base = Mesh()
     base.add_shape(base_shape)
 
     relief = Mesh()
-    z0, z1 = p.base_h, p.base_h + p.relief_h
     # QR modules (dark = raised black on white plate)
     x_left = -p.qr_size / 2
     y_top = qr_top + shift
@@ -188,11 +204,8 @@ def build(p: Params):
         relief.add_box(x_left + c0 * mod, y_top - (r + 1) * mod, z0,
                        x_left + c1 * mod, y_top - r * mod, z1)
     # title + text lines
-    t, _ = _text(p.title, p.title_size, p.font, inner_w)
-    relief.add_shape(_extrude_text(t, p.relief_h), 0, title_cy + shift, z0)
-    for txt, size, font, bold, cy in items:
-        t, _ = _text(txt, size, font, inner_w, True)   # bold everywhere: thin strokes don't survive a 0.4 mm nozzle
-        relief.add_shape(_extrude_text(t, p.relief_h), 0, cy + shift, z0)
+    for t, cy in text_parts:
+        relief.add_shape(_extrude_text(t, p.relief_h + inset), 0, cy, z0 - inset)
     return base, relief, (p.width, height)
 
 
@@ -289,6 +302,7 @@ def main(argv=None):
     ap.add_argument('--ecc', default='M', choices=list('LMQH'))
     ap.add_argument('--base-extruder', type=int, default=1, help='filament slot for the base (1-based)')
     ap.add_argument('--relief-extruder', type=int, default=2, help='filament slot for the black relief')
+    ap.add_argument('--text-inset', type=float, default=0.6, help='sink text this deep into the base (0 = raised only)')
     ap.add_argument('--font', default='Arial')
     ap.add_argument('--mono-font', default='Menlo')
     a = ap.parse_args(argv)
@@ -297,7 +311,7 @@ def main(argv=None):
     if pw is None and a.security != 'nopass':
         pw = getpass.getpass('Wi-Fi password: ')
     p = Params(a.ssid, pw or '', a.security, a.hidden, a.title, a.width, a.qr_size,
-               ecc=a.ecc, font=a.font, mono_font=a.mono_font)
+               ecc=a.ecc, text_inset=a.text_inset, font=a.font, mono_font=a.mono_font)
     base, relief, (w, h) = build(p)
     write_3mf(a.out + '.3mf', base, relief, (a.base_extruder, a.relief_extruder))
     write_stl(a.out + '_base.stl', base)

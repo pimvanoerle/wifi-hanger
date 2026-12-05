@@ -115,9 +115,9 @@ class Params:
     hole_d: float = 6.0
     ecc: str = 'M'               # QR error correction: L, M, Q, H
     font: str = 'Arial'
-    mono_font: str = 'Courier New'
-    label_size: float = 4.0
-    text_size: float = 6.0
+    mono_font: str = 'Menlo'
+    label_size: float = 4.5
+    text_size: float = 7.5
     title_size: float = 11.0
 
 
@@ -191,7 +191,7 @@ def build(p: Params):
     t, _ = _text(p.title, p.title_size, p.font, inner_w)
     relief.add_shape(_extrude_text(t, p.relief_h), 0, title_cy + shift, z0)
     for txt, size, font, bold, cy in items:
-        t, _ = _text(txt, size, font, inner_w, bold)
+        t, _ = _text(txt, size, font, inner_w, True)   # bold everywhere: thin strokes don't survive a 0.4 mm nozzle
         relief.add_shape(_extrude_text(t, p.relief_h), 0, cy + shift, z0)
     return base, relief, (p.width, height)
 
@@ -282,7 +282,7 @@ def main(argv=None):
     ap.add_argument('--base-extruder', type=int, default=1, help='filament slot for the base (1-based)')
     ap.add_argument('--relief-extruder', type=int, default=2, help='filament slot for the black relief')
     ap.add_argument('--font', default='Arial')
-    ap.add_argument('--mono-font', default='Courier New')
+    ap.add_argument('--mono-font', default='Menlo')
     a = ap.parse_args(argv)
 
     pw = a.password if a.password is not None else os.environ.get('WIFI_PASSWORD')

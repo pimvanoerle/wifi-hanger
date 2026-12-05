@@ -222,26 +222,34 @@ def write_stl(path, mesh: Mesh):
 
 
 def write_3mf(path, base: Mesh, relief: Mesh, extruders=(1, 2), names=('base', 'relief')):
-    """One object, two volumes, each tied to a filament slot (Orca / Prusa convention)."""
-    verts = base.verts + relief.verts
-    off = len(base.verts)
-    tris = base.tris + [(a + off, b + off, c + off) for a, b, c in relief.tris]
-    # centre on the bed origin, sit on z=0 (already true), so slicers drop it mid-bed
-    vx = ''.join(f'<vertex x="{x:.4f}" y="{y:.4f}" z="{z:.4f}"/>' for x, y, z in verts)
-    tx = ''.join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in tris)
+    """One object made of two parts (components), each tied to a filament slot.
+
+    Uses the Orca / Bambu layout: a mesh object per part, a parent object that
+    lists them as components, and Metadata/model_settings.config carrying the
+    per-part extruder. (The older PrusaSlicer-style volume config is ignored by
+    Orca, which then prints everything in one filament.)
+    """
+    def mesh_xml(m: Mesh):
+        vx = ''.join(f'<vertex x="{x:.4f}" y="{y:.4f}" z="{z:.4f}"/>' for x, y, z in m.verts)
+        tx = ''.join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in m.tris)
+        return f'<mesh><vertices>{vx}</vertices><triangles>{tx}</triangles></mesh>'
+
     model = ('<?xml version="1.0" encoding="UTF-8"?>'
              '<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">'
              '<metadata name="Application">wifi-hanger</metadata>'
-             f'<resources><object id="1" type="model"><mesh><vertices>{vx}</vertices><triangles>{tx}</triangles></mesh></object></resources>'
-             '<build><item objectid="1" transform="1 0 0 0 1 0 0 0 1 128 128 0"/></build></model>')
-    n_b, n_r = len(base.tris), len(relief.tris)
-    cfg = ('<?xml version="1.0" encoding="UTF-8"?><config><object id="1" instances_count="1">'
-           '<metadata type="object" key="name" value="wifi-hanger"/>'
-           f'<metadata type="object" key="extruder" value="{extruders[0]}"/>'
-           f'<volume firstid="0" lastid="{n_b - 1}"><metadata type="volume" key="name" value="{names[0]}"/>'
-           f'<metadata type="volume" key="extruder" value="{extruders[0]}"/></volume>'
-           f'<volume firstid="{n_b}" lastid="{n_b + n_r - 1}"><metadata type="volume" key="name" value="{names[1]}"/>'
-           f'<metadata type="volume" key="extruder" value="{extruders[1]}"/></volume>'
+             f'<resources><object id="1" type="model">{mesh_xml(base)}</object>'
+             f'<object id="2" type="model">{mesh_xml(relief)}</object>'
+             '<object id="3" type="model"><components>'
+             '<component objectid="1"/><component objectid="2"/></components></object></resources>'
+             # centre on the bed origin, sit on z=0 (already true), so slicers drop it mid-bed
+             '<build><item objectid="3" transform="1 0 0 0 1 0 0 0 1 128 128 0" printable="1"/></build></model>')
+    cfg = ('<?xml version="1.0" encoding="UTF-8"?><config><object id="3">'
+           '<metadata key="name" value="wifi-hanger"/>'
+           f'<metadata key="extruder" value="{extruders[0]}"/>'
+           f'<part id="1" subtype="normal_part"><metadata key="name" value="{names[0]}"/>'
+           f'<metadata key="extruder" value="{extruders[0]}"/></part>'
+           f'<part id="2" subtype="normal_part"><metadata key="name" value="{names[1]}"/>'
+           f'<metadata key="extruder" value="{extruders[1]}"/></part>'
            '</object></config>')
     rels = ('<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
             '<Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
@@ -252,7 +260,7 @@ def write_3mf(path, base: Mesh, relief: Mesh, extruders=(1, 2), names=('base', '
         z.writestr('[Content_Types].xml', ctypes)
         z.writestr('_rels/.rels', rels)
         z.writestr('3D/3dmodel.model', model)
-        z.writestr('Metadata/Slic3r_PE_model.config', cfg)
+        z.writestr('Metadata/model_settings.config', cfg)
 
 
 # --------------------------------------------------------------------------

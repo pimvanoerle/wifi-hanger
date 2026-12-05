@@ -111,7 +111,10 @@ class Params:
     qr_size: float = 56.0        # side of the QR symbol itself, quiet zone not included
     base_h: float = 2.0          # white plate
     relief_h: float = 0.8        # black raised features (4 layers at 0.2)
-    text_inset: float = 0.6      # how deep the text is sunk into the base (0 = plain raised text)
+    text_style: str = 'block'    # 'block' = pixel font from plain rectangles (slices like the QR); 'font' = real outline font
+    text_px: float = 1.3         # block style: size of one pixel in mm (shrinks to fit the plate width)
+    title_px: float = 1.6
+    text_inset: float = 0.6      # font style only: how deep the text is sunk into the base
     corner_r: float = 6.0
     hole_d: float = 6.0
     ecc: str = 'M'               # QR error correction: L, M, Q, H
@@ -120,6 +123,101 @@ class Params:
     label_size: float = 4.5
     text_size: float = 9.0
     title_size: float = 11.0
+
+
+# A 5-wide pixel font. Rows are top to bottom in a 9-row cell: caps and digits
+# fill rows 0-6, lowercase x-height is rows 2-6, descenders drop to rows 7-8.
+# Each entry is (top_row, rows...), '#' = filled.
+_PIXEL_FONT = {
+    'A': (0, '.###.', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'),
+    'B': (0, '####.', '#...#', '#...#', '####.', '#...#', '#...#', '####.'),
+    'C': (0, '.###.', '#...#', '#....', '#....', '#....', '#...#', '.###.'),
+    'D': (0, '####.', '#...#', '#...#', '#...#', '#...#', '#...#', '####.'),
+    'E': (0, '#####', '#....', '#....', '####.', '#....', '#....', '#####'),
+    'F': (0, '#####', '#....', '#....', '####.', '#....', '#....', '#....'),
+    'G': (0, '.###.', '#...#', '#....', '#.###', '#...#', '#...#', '.###.'),
+    'H': (0, '#...#', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'),
+    'I': (0, '#####', '..#..', '..#..', '..#..', '..#..', '..#..', '#####'),
+    'J': (0, '..###', '...#.', '...#.', '...#.', '...#.', '#..#.', '.##..'),
+    'K': (0, '#...#', '#..#.', '#.#..', '##...', '#.#..', '#..#.', '#...#'),
+    'L': (0, '#....', '#....', '#....', '#....', '#....', '#....', '#####'),
+    'M': (0, '#...#', '##.##', '#.#.#', '#.#.#', '#...#', '#...#', '#...#'),
+    'N': (0, '#...#', '##..#', '#.#.#', '#..##', '#...#', '#...#', '#...#'),
+    'O': (0, '.###.', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'),
+    'P': (0, '####.', '#...#', '#...#', '####.', '#....', '#....', '#....'),
+    'Q': (0, '.###.', '#...#', '#...#', '#...#', '#.#.#', '#..#.', '.##.#'),
+    'R': (0, '####.', '#...#', '#...#', '####.', '#.#..', '#..#.', '#...#'),
+    'S': (0, '.####', '#....', '#....', '.###.', '....#', '....#', '####.'),
+    'T': (0, '#####', '..#..', '..#..', '..#..', '..#..', '..#..', '..#..'),
+    'U': (0, '#...#', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'),
+    'V': (0, '#...#', '#...#', '#...#', '#...#', '#...#', '.#.#.', '..#..'),
+    'W': (0, '#...#', '#...#', '#...#', '#.#.#', '#.#.#', '##.##', '#...#'),
+    'X': (0, '#...#', '#...#', '.#.#.', '..#..', '.#.#.', '#...#', '#...#'),
+    'Y': (0, '#...#', '#...#', '.#.#.', '..#..', '..#..', '..#..', '..#..'),
+    'Z': (0, '#####', '....#', '...#.', '..#..', '.#...', '#....', '#####'),
+    'a': (2, '.###.', '....#', '.####', '#...#', '.####'),
+    'b': (0, '#....', '#....', '####.', '#...#', '#...#', '#...#', '####.'),
+    'c': (2, '.###.', '#...#', '#....', '#...#', '.###.'),
+    'd': (0, '....#', '....#', '.####', '#...#', '#...#', '#...#', '.####'),
+    'e': (2, '.###.', '#...#', '#####', '#....', '.###.'),
+    'f': (0, '..##.', '.#..#', '.#...', '###..', '.#...', '.#...', '.#...'),
+    'g': (2, '.####', '#...#', '#...#', '#...#', '.####', '....#', '.###.'),
+    'h': (0, '#....', '#....', '####.', '#...#', '#...#', '#...#', '#...#'),
+    'i': (0, '..#..', '.....', '.##..', '..#..', '..#..', '..#..', '.###.'),
+    'j': (0, '...#.', '.....', '..##.', '...#.', '...#.', '...#.', '...#.', '#..#.', '.##..'),
+    'k': (0, '#....', '#....', '#..#.', '#.#..', '##...', '#.#..', '#..#.'),
+    'l': (0, '.##..', '..#..', '..#..', '..#..', '..#..', '..#..', '.###.'),
+    'm': (2, '##.#.', '#.#.#', '#.#.#', '#.#.#', '#.#.#'),
+    'n': (2, '####.', '#...#', '#...#', '#...#', '#...#'),
+    'o': (2, '.###.', '#...#', '#...#', '#...#', '.###.'),
+    'p': (2, '####.', '#...#', '#...#', '#...#', '####.', '#....', '#....'),
+    'q': (2, '.####', '#...#', '#...#', '#...#', '.####', '....#', '....#'),
+    'r': (2, '#.##.', '##..#', '#....', '#....', '#....'),
+    's': (2, '.####', '#....', '.###.', '....#', '####.'),
+    't': (1, '.#...', '####.', '.#...', '.#...', '.#..#', '..##.'),
+    'u': (2, '#...#', '#...#', '#...#', '#..##', '.##.#'),
+    'v': (2, '#...#', '#...#', '#...#', '.#.#.', '..#..'),
+    'w': (2, '#...#', '#.#.#', '#.#.#', '#.#.#', '.#.#.'),
+    'x': (2, '#...#', '.#.#.', '..#..', '.#.#.', '#...#'),
+    'y': (2, '#...#', '#...#', '#...#', '#...#', '.####', '....#', '.###.'),
+    'z': (2, '#####', '...#.', '..#..', '.#...', '#####'),
+    '0': (0, '.###.', '#...#', '#..##', '#.#.#', '##..#', '#...#', '.###.'),
+    '1': (0, '..#..', '.##..', '..#..', '..#..', '..#..', '..#..', '.###.'),
+    '2': (0, '.###.', '#...#', '....#', '...#.', '..#..', '.#...', '#####'),
+    '3': (0, '####.', '....#', '....#', '.###.', '....#', '....#', '####.'),
+    '4': (0, '...#.', '..##.', '.#.#.', '#..#.', '#####', '...#.', '...#.'),
+    '5': (0, '#####', '#....', '####.', '....#', '....#', '#...#', '.###.'),
+    '6': (0, '.###.', '#....', '#....', '####.', '#...#', '#...#', '.###.'),
+    '7': (0, '#####', '....#', '...#.', '..#..', '.#...', '.#...', '.#...'),
+    '8': (0, '.###.', '#...#', '#...#', '.###.', '#...#', '#...#', '.###.'),
+    '9': (0, '.###.', '#...#', '#...#', '.####', '....#', '....#', '.###.'),
+    ' ': (0, '.....'),
+    '-': (3, '#####'),
+    '_': (8, '#####'),
+    '.': (6, '..#..'),
+    ',': (6, '..#..', '.#...'),
+    ':': (2, '..#..', '.....', '.....', '.....', '..#..'),
+    '!': (0, '..#..', '..#..', '..#..', '..#..', '..#..', '.....', '..#..'),
+    '+': (2, '..#..', '..#..', '#####', '..#..', '..#..'),
+    '=': (3, '#####', '.....', '#####'),
+    '/': (0, '....#', '....#', '...#.', '..#..', '.#...', '#....', '#....'),
+}
+
+
+def _bitmap(txt):
+    """Pixel bitmap (list of rows of 0/1) for a line of text, blank rows trimmed.
+    5 px glyphs with a 1 px gap."""
+    rows = [[] for _ in range(9)]
+    for i, ch in enumerate(txt):
+        if ch not in _PIXEL_FONT:
+            raise ValueError(f'character {i + 1} of a line has no pixel glyph; '
+                             'use --text-style font for unusual characters')
+        top, *g = _PIXEL_FONT[ch]
+        for r in range(9):
+            row = g[r - top] if 0 <= r - top < len(g) else '.....'
+            rows[r] += [1 if c == '#' else 0 for c in row] + ([0] if i < len(txt) - 1 else [])
+    used = [r for r in range(9) if any(rows[r])]
+    return rows[used[0]:used[-1] + 1]
 
 
 def _text(txt, size, font, max_w, bold=True):
@@ -144,26 +242,35 @@ def build(p: Params):
     quiet = max(4 * mod, 4.0)          # white margin around the QR; scanners want ~4 modules
     inner_w = p.width - 2 * 6.0
 
+    block = p.text_style == 'block'
+
+    def spec(txt, size, px_max, font):
+        """One text line: its height, plus either a pixel bitmap or a font shape."""
+        if block:
+            bm = _bitmap(txt)
+            px = min(px_max, inner_w / len(bm[0]))
+            return dict(bm=bm, px=px, h=len(bm) * px)
+        return dict(txt=txt, size=size, font=font, h=size)
+
     # vertical layout, top to bottom
     margin = 7.0
     y = 0.0                              # running offset down from the top edge
     y += margin
     hole_cy = -(y + p.hole_d / 2)
     y += p.hole_d + 4.0
-    title_cy = -(y + p.title_size / 2)
-    y += p.title_size + 3.0
+    title_spec = spec(p.title, p.title_size, p.title_px, p.font)
+    title_cy = -(y + title_spec['h'] / 2)
+    y += title_spec['h'] + 3.0
     qr_top = -y
     y += p.qr_size + quiet * 0.5
-    items = []                           # (text, size, font, bold, centre_y)
     # No small labels: they were too fine to print. SSID line first, password second.
-    if p.security.upper() != 'NOPASS':
-        rows = [(p.ssid, p.text_size, p.mono_font, True), (p.password, p.text_size, p.mono_font, True)]
-    else:
-        rows = [(p.ssid, p.text_size, p.mono_font, True)]
-    for txt, size, font, bold in rows:
-        y += 1.5 if bold is False else 0.5
-        items.append((txt, size, font, bold, -(y + size / 2)))
-        y += size
+    texts = [p.ssid] if p.security.upper() == 'NOPASS' else [p.ssid, p.password]
+    lines = []                           # (spec, centre_y)
+    for txt in texts:
+        s = spec(txt, p.text_size, p.text_px, p.mono_font)
+        y += 2.5 if block else 0.5
+        lines.append((s, -(y + s['h'] / 2)))
+        y += s['h']
     y += margin
     height = y
 
@@ -180,14 +287,16 @@ def build(p: Params):
     # Text is inlaid: pockets cut into the white base, black fills them and
     # stands relief_h above the surface. White walls around every letter keep
     # thin strokes bonded and stop the nozzle dragging black strings over bare white.
-    inset = min(p.text_inset, p.base_h - 0.4)
+    # (Block text is plain raised rectangles like the QR, so no inlay for it.)
+    inset = 0.0 if block else min(p.text_inset, p.base_h - 0.4)
     z0, z1 = p.base_h, p.base_h + p.relief_h
-    text_parts = []                      # (shape, centre_y)
-    t, _ = _text(p.title, p.title_size, p.font, inner_w)
-    text_parts.append((t, title_cy + shift))
-    for txt, size, font, bold, cy in items:
-        t, _ = _text(txt, size, font, inner_w, True)   # bold everywhere: thin strokes don't survive a 0.4 mm nozzle
-        text_parts.append((t, cy + shift))
+    text_parts = []                      # font style: (shape, centre_y)
+    if not block:
+        t, _ = _text(p.title, p.title_size, p.font, inner_w)
+        text_parts.append((t, title_cy + shift))
+        for s, cy in lines:
+            t, _ = _text(s['txt'], s['size'], s['font'], inner_w, True)   # bold: thin strokes don't survive a 0.4 mm nozzle
+            text_parts.append((t, cy + shift))
     if inset > 0:
         for t, cy in text_parts:
             pocket = Pos(0, cy, z0 - inset) * _extrude_text(t, inset + 0.01)
@@ -206,6 +315,12 @@ def build(p: Params):
     # title + text lines
     for t, cy in text_parts:
         relief.add_shape(_extrude_text(t, p.relief_h + inset), 0, cy, z0 - inset)
+    if block:
+        for s, cy in [(title_spec, title_cy)] + lines:
+            px, bm = s['px'], s['bm']
+            xl, yt = -len(bm[0]) * px / 2, cy + shift + s['h'] / 2
+            for r, c0, c1 in qr_runs(bm):
+                relief.add_box(xl + c0 * px, yt - (r + 1) * px, z0, xl + c1 * px, yt - r * px, z1)
     return base, relief, (p.width, height)
 
 
@@ -302,7 +417,9 @@ def main(argv=None):
     ap.add_argument('--ecc', default='M', choices=list('LMQH'))
     ap.add_argument('--base-extruder', type=int, default=1, help='filament slot for the base (1-based)')
     ap.add_argument('--relief-extruder', type=int, default=2, help='filament slot for the black relief')
-    ap.add_argument('--text-inset', type=float, default=0.6, help='sink text this deep into the base (0 = raised only)')
+    ap.add_argument('--text-style', default='block', choices=['block', 'font'],
+                    help='block: chunky pixel letters built from rectangles (default, slices reliably); font: outline font')
+    ap.add_argument('--text-inset', type=float, default=0.6, help='font style only: sink text this deep into the base')
     ap.add_argument('--font', default='Arial')
     ap.add_argument('--mono-font', default='Menlo')
     a = ap.parse_args(argv)
@@ -311,7 +428,7 @@ def main(argv=None):
     if pw is None and a.security != 'nopass':
         pw = getpass.getpass('Wi-Fi password: ')
     p = Params(a.ssid, pw or '', a.security, a.hidden, a.title, a.width, a.qr_size,
-               ecc=a.ecc, text_inset=a.text_inset, font=a.font, mono_font=a.mono_font)
+               ecc=a.ecc, text_style=a.text_style, text_inset=a.text_inset, font=a.font, mono_font=a.mono_font)
     base, relief, (w, h) = build(p)
     write_3mf(a.out + '.3mf', base, relief, (a.base_extruder, a.relief_extruder))
     write_stl(a.out + '_base.stl', base)

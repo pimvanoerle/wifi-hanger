@@ -24,7 +24,7 @@ import zipfile
 from dataclasses import dataclass, field
 
 import segno
-from build123d import (Align, BuildPart, BuildSketch, Compound, Cylinder, FontStyle,
+from build123d import (Face, Align,BuildPart, BuildSketch, Compound, Cylinder, FontStyle,
                        Locations, Mode, RectangleRounded, Text, extrude)
 
 # --------------------------------------------------------------------------
@@ -117,7 +117,7 @@ class Params:
     font: str = 'Arial'
     mono_font: str = 'Menlo'
     label_size: float = 4.5
-    text_size: float = 7.5
+    text_size: float = 9.0
     title_size: float = 11.0
 
 
@@ -154,11 +154,11 @@ def build(p: Params):
     qr_top = -y
     y += p.qr_size + quiet * 0.5
     items = []                           # (text, size, font, bold, centre_y)
+    # No small labels: they were too fine to print. SSID line first, password second.
     if p.security.upper() != 'NOPASS':
-        rows = [('network', p.label_size, p.font, False), (p.ssid, p.text_size, p.mono_font, True),
-                ('password', p.label_size, p.font, False), (p.password, p.text_size, p.mono_font, True)]
+        rows = [(p.ssid, p.text_size, p.mono_font, True), (p.password, p.text_size, p.mono_font, True)]
     else:
-        rows = [('network (open)', p.label_size, p.font, False), (p.ssid, p.text_size, p.mono_font, True)]
+        rows = [(p.ssid, p.text_size, p.mono_font, True)]
     for txt, size, font, bold in rows:
         y += 1.5 if bold is False else 0.5
         items.append((txt, size, font, bold, -(y + size / 2)))
@@ -196,10 +196,18 @@ def build(p: Params):
     return base, relief, (p.width, height)
 
 
-def _extrude_text(t, h):
-    """Text() is already a 2D-face compound at z=0; give it thickness."""
-    faces = t.faces()
-    return Compound([extrude(f, amount=h) for f in faces])
+def _grow(f, d):
+    """Thicken a 2D face outward by d mm (holes shrink by d)."""
+    def one(w, amt):
+        r = w.offset_2d(amt)
+        return r[0] if isinstance(r, list) else r
+    return Face(one(f.outer_wire(), d), [one(w, -d) for w in f.inner_wires()])
+
+
+def _extrude_text(t, h, grow=0.15):
+    """Text() is already a 2D-face compound at z=0; thicken it a touch (thin
+    strokes drop out of the slice) and give it height."""
+    return Compound([extrude(_grow(f, grow) if grow else f, amount=h) for f in t.faces()])
 
 
 # --------------------------------------------------------------------------

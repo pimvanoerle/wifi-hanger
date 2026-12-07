@@ -262,9 +262,20 @@ def damaged_letters(model_ink, slice_ink, cell_lines):
 
 
 def decode_qr(ink):
-    img = np.where(ink, 0, 255).astype(np.uint8)
-    img = cv2.copyMakeBorder(img, 40, 40, 40, 40, cv2.BORDER_CONSTANT, value=255)
-    got, _, _ = cv2.QRCodeDetector().detectAndDecode(img)
+    # A rasterised slice is a set of thin extrusion lines, so solid modules come out
+    # peppered with pinholes that stop OpenCV decoding. The printed plate is fused,
+    # so if the raw raster fails, close the pinholes (3 px) and try again.
+    detector = cv2.QRCodeDetector()
+    got = ''
+    for close in (0, 3, 5):
+        m = ink.astype(np.uint8)
+        if close:
+            m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((close, close), np.uint8))
+        img = np.where(m > 0, 0, 255).astype(np.uint8)
+        img = cv2.copyMakeBorder(img, 40, 40, 40, 40, cv2.BORDER_CONSTANT, value=255)
+        got, _, _ = detector.detectAndDecode(img)
+        if got:
+            break
     return got
 
 

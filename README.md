@@ -35,6 +35,24 @@ python verify.py wifi_hanger_relief.stl "WIFI:T:WPA;S:MyNetwork;P:hunter2hunter2
 
 Rasterises the relief top-down and decodes the QR with OpenCV. Prints `MATCH` if a scanner would read it.
 
+### Check the slice too
+
+A slicer can silently drop thin features, such as the strokes of a letter, while the STL still looks
+perfect. After slicing, give `verify.py` the G-code (or a Bambu/Orca `.gcode.3mf`):
+
+```
+python verify.py wifi_hanger_relief.stl "WIFI:T:WPA;S:MyNetwork;P:hunter2hunter2;;" preview.png \
+    --gcode wifi_hanger.gcode --relief-tool 1 --title WiFi
+```
+
+It rasterises what the black filament will actually lay down (`--relief-tool` is the T number of
+the relief filament, default `T1`; wipe/prime tower moves are ignored), decodes the QR from that, and checks
+every letter of the title, SSID and password against the model. A damaged letter is named, for example
+`password character 5 '3' is missing 100% of its ink`, and `preview_slice.png` shows what will print.
+The letter check assumes the default pixel-font text. Arcs (G2/G3) are approximated by their chord.
+
+Tests: `pip install pytest && pytest test_verify.py` (they use a synthetic slice, no slicer needed).
+
 ## Privacy
 
 The generated files contain your password. `.gitignore` excludes `*.3mf` and `*.stl`. Check before you push or share a model.
